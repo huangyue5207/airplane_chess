@@ -1,0 +1,18 @@
+.DS_Store
+node_modules/
+*.log
+
+# 微信开发者工具
+minigame/project.private.config.json
+minigame/.idea/
+
+# 测试产物
+/tmp/
+*.png
+!assets/**/*.png
+
+# 构建产物（node build-standalone.js 会重新生成）
+web/audio-inline.js
+
+# 本地 agent 工作区数据
+.workbuddy/
