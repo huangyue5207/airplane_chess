@@ -1,4 +1,4 @@
-# 飞行棋 · 微信小游戏（原型 v0.4）
+# 四色飞行队（四色飞行棋）· 微信小游戏（原型 v0.4）
 
 基于开源飞行棋项目改造的微信小游戏原型，面向「个人主体 + 广告变现（IAA）」路径。
 
@@ -37,8 +37,17 @@ airplane_chess/
 │   └── standalone.html       # 单文件版（内联代码 + 音频，可直接分享试玩）
 ├── tools/
 │   └── make-audio.py         # 音频素材生成器（纯 Python，可改参数重新合成）
+├── brand/
+│   ├── icon-144.png          # 小游戏头像（上传后台用）
+│   ├── icon-512.png          # 分享卡片 / 宣传图
+│   ├── icon-1024.png         # 母版
+│   └── icon.svg              # 矢量源文件
 ├── docs/
-│   └── local-multiplayer.md  # 本地联机（UDP / 蓝牙）可行性方案
+│   ├── local-multiplayer.md  # 本地联机（UDP / 蓝牙）可行性方案
+│   ├── wechat-testing.md     # 真机测试、调试浮层、console 连接与排查
+│   ├── publish-guide.md      # 发布上线手册（单机 IAA 通道，含备案与提审）
+│   ├── listing-copy.md       # 上架素材：头像、简介、场景描述、玩法设计、系统功能说明
+│   └── screenshots/          # 备案截图 8 张（750×1334，场景 4 + 玩法 4）
 ├── test-engine.js            # 规则引擎单元测试
 ├── test-dice.js              # 骰子概率（开局防挫败）验证
 ├── test-fullgame.js          # 整局模拟测试
@@ -80,6 +89,8 @@ node tools/wx-console.js --watch    # 持续监听
 ```
 
 真机验收清单、调试浮层、常见问题排查见 **[docs/wechat-testing.md](docs/wechat-testing.md)**。
+
+正式发布（账号、类目、资质、备案、提审、发布）见 **[docs/publish-guide.md](docs/publish-guide.md)**。
 
 ## 已实现的规则
 

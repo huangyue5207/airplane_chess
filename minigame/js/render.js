@@ -191,7 +191,7 @@
     ctx.restore();
 
     // 朝出口的箭头
-    var ay = (PAD.y + 0.34) * U;
+    var ay = (PAD.y + 0.40) * U;
     ctx.fillStyle = alpha('#ffffff', 0.8);
     ctx.beginPath();
     ctx.moveTo(PAD.x * U, ay + U * 0.19);
@@ -567,7 +567,7 @@
     ctx.font = '600 17px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('飞行棋', 62, 32);
+    ctx.fillText('四色飞行队', 62, 32);
 
     if (!g) return;
 
@@ -731,8 +731,8 @@
 
     if (bn.sub) {
       ctx.font = '500 12.5px sans-serif';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.72)';
       ctx.strokeText(bn.sub, 0, 24);
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillText(bn.sub, 0, 24);
@@ -797,11 +797,11 @@
 
     ctx.fillStyle = TEXT;
     ctx.font = '600 34px sans-serif';
-    ctx.fillText('快乐飞行棋', 375 / 2, 206);
+    ctx.fillText('四色飞行队', 375 / 2, 206);
 
     ctx.fillStyle = TEXT_DIM;
     ctx.font = '400 13px sans-serif';
-    ctx.fillText('掷骰起飞 · 同色跳跃 · 撞机回营', 375 / 2, 244);
+    ctx.fillText('四色飞行棋 · 掷骰起飞 · 撞机回营', 375 / 2, 244);
 
     // 只在"玩家主动关了声音"时提示；音乐本身是开局自动播的，不需要点
     var pillText = null;

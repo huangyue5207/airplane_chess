@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>快乐飞行棋</title>
+<title>四色飞行队</title>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; background: #05070d; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; }
@@ -1475,7 +1475,7 @@
     ctx.restore();
 
     // 朝出口的箭头
-    var ay = (PAD.y + 0.34) * U;
+    var ay = (PAD.y + 0.40) * U;
     ctx.fillStyle = alpha('#ffffff', 0.8);
     ctx.beginPath();
     ctx.moveTo(PAD.x * U, ay + U * 0.19);
@@ -1851,7 +1851,7 @@
     ctx.font = '600 17px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('飞行棋', 62, 32);
+    ctx.fillText('四色飞行队', 62, 32);
 
     if (!g) return;
 
@@ -2015,8 +2015,8 @@
 
     if (bn.sub) {
       ctx.font = '500 12.5px sans-serif';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = 'rgba(0,0,0,0.72)';
       ctx.strokeText(bn.sub, 0, 24);
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       ctx.fillText(bn.sub, 0, 24);
@@ -2081,11 +2081,11 @@
 
     ctx.fillStyle = TEXT;
     ctx.font = '600 34px sans-serif';
-    ctx.fillText('快乐飞行棋', 375 / 2, 206);
+    ctx.fillText('四色飞行队', 375 / 2, 206);
 
     ctx.fillStyle = TEXT_DIM;
     ctx.font = '400 13px sans-serif';
-    ctx.fillText('掷骰起飞 · 同色跳跃 · 撞机回营', 375 / 2, 244);
+    ctx.fillText('四色飞行棋 · 掷骰起飞 · 撞机回营', 375 / 2, 244);
 
     // 只在"玩家主动关了声音"时提示；音乐本身是开局自动播的，不需要点
     var pillText = null;
@@ -2828,8 +2828,8 @@
 
   // 对手昵称池：每局随机取，不重复
   var NICKS = [
-    '风过无痕', '橘子汽水', '夜航船', '菜就多练', '隔壁老王',
-    '柠檬不酸', '打不过就跑', '凌晨三点', '奶茶三分糖', '摸鱼选手',
+    '风过无痕', '橘子汽水', '夜航船', '云端漫步', '机长小林',
+    '柠檬不酸', '晚风信使', '凌晨三点', '奶茶三分糖', '摸鱼选手',
     '天空之城', '不吃香菜', '阿伟', '小飞侠', '路口卖瓜的',
     '半糖去冰', '一颗小行星', '会飞的猪', '随便玩玩', '老张来了',
     '周末不加班', '北方的狼', '追风少年', '一只小羊', '沉默是金'

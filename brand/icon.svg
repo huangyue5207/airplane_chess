@@ -1,0 +1,32 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="64%">
+      <stop offset="0%" stop-color="#1c2642"/>
+      <stop offset="58%" stop-color="#111830"/>
+      <stop offset="100%" stop-color="#070a12"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 满版深色底 -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <!-- 四色环：左上红 / 右上黄 / 右下蓝 / 左下绿，与棋盘四家机场同序 -->
+  <g fill="none" stroke-width="66">
+    <path d="M 194.8 489.8 A 318 318 0 0 1 489.8 194.8" stroke="#ff4d6d"/>
+    <path d="M 534.2 194.8 A 318 318 0 0 1 829.2 489.8" stroke="#ffc53d"/>
+    <path d="M 829.2 534.2 A 318 318 0 0 1 534.2 829.2" stroke="#4f8cff"/>
+    <path d="M 489.8 829.2 A 318 318 0 0 1 194.8 534.2" stroke="#2ecc71"/>
+  </g>
+
+  <!-- 中心光晕 -->
+  <circle cx="512" cy="512" r="300" fill="url(#glow)"/>
+
+  <!-- 白色飞机：沿用游戏内 plane() 的机形 -->
+  <g transform="translate(512 512) scale(27)" fill="#ffffff">
+    <path d="M 0 -8 L 1.6 -3 L 8 1 L 8 3 L 1.6 1 L 1.2 5 L 3.5 7 L 3.5 8.3 L 0 7.4 L -3.5 8.3 L -3.5 7 L -1.2 5 L -1.6 1 L -8 3 L -8 1 L -1.6 -3 Z"/>
+  </g>
+</svg>

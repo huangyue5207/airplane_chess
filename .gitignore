@@ -10,6 +10,9 @@ minigame/.idea/
 /tmp/
 *.png
 !assets/**/*.png
+# 上架素材要进仓库
+!brand/*.png
+!docs/screenshots/*.png
 
 # 构建产物（node build-standalone.js 会重新生成）
 web/audio-inline.js
