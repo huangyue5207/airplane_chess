@@ -35,11 +35,11 @@ ok('飞进起飞区不会撞子', rt.bumps.length === 0, rt.bumps);
 // 待飞区允许多架同时待飞
 gt.pieces[0][1] = E.LAUNCH;
 ok('待飞区已有飞机时，其它飞机仍可飞进来', E.movable(gt, 0, 6).length === 4, E.movable(gt, 0, 6));
-// 出场口配色：四家都应落在"上一家"的颜色上（红方从绿格出发）
+// 出场口配色：四家都应落在"上一家"的颜色上（左上黄方从红格出发）
 var startColors = [0, 1, 2, 3].map(function (q) { return E.trackColor(E.abs(q, 1)); });
 ok('四家出发格都不与自家同色', startColors.join() === '3,0,1,2', startColors);
 
-// 跳跃格 / 飞行格必须落在自家颜色上（否则会出现"红飞机跳到绿格上还能跳"）
+// 跳跃格 / 飞行格必须落在自家颜色上（否则会出现"自家飞机跳到别家格上还能跳"）
 var jumpBad = [], flyBad = [];
 for (var qq = 0; qq < 4; qq++) {
   for (var pr = E.JUMP_PHASE; pr <= E.LAST_TRACK; pr++) {
@@ -62,14 +62,14 @@ var r1 = E.plan(g, 0, 0, 3);
 ok('0 前进 3 步到 3', r1.to === 3, r1.to);
 g.pieces[0][0] = 1;                              // 外圈第 1 格（绿）
 var r2 = E.plan(g, 0, 0, 5);
-ok('落到 6（自家红格）触发跳跃到 10', r2.to === 10 && r2.jumped, r2);
-// 红方出发后第 1..4 格颜色必须是 绿红黄蓝（用户指定）
-ok('红方前四格配色为 绿红黄蓝',
+ok('落到 6（自家黄格）触发跳跃到 10', r2.to === 10 && r2.jumped, r2);
+// 左上黄方出发后第 1..4 格颜色必须是 红黄蓝绿（与参考图一致）
+ok('黄方前四格配色为 红黄蓝绿',
   [1, 2, 3, 4].map(function (q) { return E.trackColor(E.abs(0, q)); }).join() === '3,0,1,2',
   [1, 2, 3, 4].map(function (q) { return E.trackColor(E.abs(0, q)); }));
-// 落到 5（绿格）不该跳
-var r2b = E.plan(g, 0, 0, 4);                    // 1 + 4 = 5，绿格（别家色）
-ok('落到 5（绿格）不跳', r2b.to === 5 && !r2b.jumped, r2b);
+// 落到 5（红格，别家色）不该跳
+var r2b = E.plan(g, 0, 0, 4);                    // 1 + 4 = 5，红格（别家色）
+ok('落到 5（红格）不跳', r2b.to === 5 && !r2b.jumped, r2b);
 
 console.log('--- 飞行捷径 ---');
 g.pieces[0][0] = 14;

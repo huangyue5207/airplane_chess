@@ -987,8 +987,11 @@
 (function (root) {
   'use strict';
 
-  var COLORS = ['red', 'yellow', 'blue', 'green'];
-  var COLOR_NAMES = ['红', '黄', '蓝', '绿'];
+  // 方位（与参考图一致）：0 左上黄 / 1 右上蓝 / 2 右下绿 / 3 左下红。
+  // 颜色跟着 BASE 下标走，所以只改这张表就能换方位，跳格/捷径的相位不受影响
+  // （跳格判定用的是 prog % 4，各家自己的颜色下标恒等于 p）。
+  var COLORS = ['yellow', 'blue', 'green', 'red'];
+  var COLOR_NAMES = ['黄', '蓝', '绿', '红'];
   var FINISH = 57;
   var LAST_TRACK = 51;
   var LAUNCH = 0;
@@ -1290,8 +1293,9 @@
   var E = root.AirplaneEngine;
   var A = root.AirplaneAudio;
 
-  var COL = ['#ff4d6d', '#ffc53d', '#4f8cff', '#2ecc71'];
-  var COL_DARK = ['#b32b45', '#b3861f', '#2f5cab', '#1f8f4e'];
+  // 下标与 BASE 对齐：0 左上黄 / 1 右上蓝 / 2 右下绿 / 3 左下红
+  var COL = ['#ffc53d', '#4f8cff', '#2ecc71', '#ff4d6d'];
+  var COL_DARK = ['#b3861f', '#2f5cab', '#1f8f4e', '#b32b45'];
   var BG = '#0b0d14';
   var BOARD_BG = '#121826';
   var TEXT = '#eef1f8';
@@ -1358,8 +1362,10 @@
     [-1.15, -1.55], [1.15, -1.55],
     [-1.15, -0.20], [1.15, -0.20]
   ];
-  // 待飞区：只比一格大一点，外侧穿过机场边框的门洞、顶进外圈格子 0.07 格（与棋盘接壤）
-  var PAD = { x: -1.45, y: 2.42, w: 1.38, h: 1.44 };
+  // 待飞区：机场内角一块对角切开的方块（照参考图）。
+  // 自家色三角朝出口（+y），另一块是相邻家的出发角，纯装饰。
+  // 局部坐标：原点=机场中心，+y 朝外；出口格恒在 (-1.5, 3.5)。
+  var PAD = { x: -1.46, y: 2.18, w: 1.35, h: 1.35 };
 
   function baseToWorld(p, lx, ly) {
     var b = BASE[p];
@@ -1369,7 +1375,7 @@
   }
 
   function padCenter(p) {
-    return baseToWorld(p, PAD.x, PAD.y - 0.14);
+    return baseToWorld(p, PAD.x, PAD.y);
   }
 
   function pieceAt(p, i, prog) {
@@ -1378,6 +1384,15 @@
     if (prog === E.FINISH) return FIN[p];
     var c = E.cellOf(p, prog);
     return [c[0] + 0.5, c[1] + 0.5];
+  }
+
+  // 棋子半径：终点通道比外圈窄，进了通道把棋子也收小一圈，
+  // 否则棋子会盖住通道两侧的暗色间隔、又贴回外圈格子上。
+  function progRadius(prog) {
+    if (prog === -1 || prog === E.LAUNCH) return 0.42 * U;
+    if (prog === E.FINISH) return 0.36 * U;
+    if (prog > E.LAST_TRACK) return 0.30 * U;
+    return 0.42 * U;
   }
 
   // 飞机图形，r 为半径
@@ -1427,64 +1442,100 @@
   // （四个出口在"以机场中心为原点、朝外为 +y"的局部坐标里都落在 (-1.5, 3.5)，旋转即可复用）
   var TAKE_ANGLE = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
 
-  // 待飞区：只比一个棋盘格大一圈，外侧顶到外圈格子边缘，看着就是从机场接出去的
+  // 待飞区：机场内角对角切开的方块，自家色三角就是待飞位
   function drawLaunchPad(ctx, p, on) {
     var b = BASE[p];
     ctx.save();
     ctx.translate(BOARD_X + (b[0] + 3) * U, BOARD_Y + (b[1] + 3) * U);
     ctx.rotate(TAKE_ANGLE[p]);
 
-    var x0 = PAD.x - PAD.w / 2;
-    var y0 = PAD.y - PAD.h / 2;
+    var x0 = -2.45, y0 = 1.25, S = 1.35;         // 角块范围（贴着机场内角，留出圆角）
+    // 邻家 = 待飞区所在那个角斜对面的机场（逆时针一位，p+3）。
+    // 参考图里蓝方待飞区上盖着黄三角，就是因为蓝方内角正对黄方机场。
+    var nx = (p + 3) % 4;
 
-    // 暗色凹槽 + 本色描边：在机场彩色底上才分得出来
-    ctx.fillStyle = 'rgba(0,0,0,' + (on ? 0.30 : 0.10) + ')';
-    rr(ctx, x0 * U, y0 * U, PAD.w * U, PAD.h * U, U * 0.20);
+    // 裁到机场圆角矩形里：角块是方的，不裁会顶出机场的圆角
+    rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
+    ctx.clip();
+
+    // 相邻家的出发角（左上三角，朝 -x）
+    ctx.fillStyle = alpha(COL[nx], on ? 0.52 : 0.10);
+    ctx.beginPath();
+    ctx.moveTo(x0 * U, y0 * U);
+    ctx.lineTo(x0 * U, (y0 + S) * U);
+    ctx.lineTo((x0 + S) * U, y0 * U);
+    ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = alpha(COL[p], on ? 0.9 : 0.14);
-    ctx.lineWidth = 1.4;
+
+    // 自家待飞位（右下三角，正对出口）
+    ctx.beginPath();
+    ctx.moveTo(x0 * U, (y0 + S) * U);
+    ctx.lineTo((x0 + S) * U, (y0 + S) * U);
+    ctx.lineTo((x0 + S) * U, y0 * U);
+    ctx.closePath();
+    ctx.fillStyle = alpha(COL[p], on ? 0.80 : 0.12);
+    ctx.fill();
+    ctx.strokeStyle = alpha('#ffffff', on ? 0.62 : 0.12);
+    ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // 未参加的座位只留一块淡底，不画细节，免得画面发脏
     if (!on) { ctx.restore(); return; }
 
-    // 四角 L 形角标
-    var k = U * 0.22;
-    var inx = U * 0.10;
-    // 底部朝外、会被外圈格子压住一截，所以只画内侧两个角标，底部交给箭头表达"出口"
-    var cs = [
-      [x0 * U + inx, y0 * U + inx, 1, 1],
-      [(x0 + PAD.w) * U - inx, y0 * U + inx, -1, 1]
-    ];
-    ctx.strokeStyle = alpha('#ffffff', 0.78);
-    ctx.lineWidth = Math.max(1.1, U * 0.075);
-    for (var c = 0; c < cs.length; c++) {
-      var q = cs[c];
-      ctx.beginPath();
-      ctx.moveTo(q[0] + q[2] * k, q[1]);
-      ctx.lineTo(q[0], q[1]);
-      ctx.lineTo(q[0], q[1] + q[3] * k);
-      ctx.stroke();
-    }
+    // 邻家那个角里的白圈（只有圈，不放飞机）
+    ctx.beginPath();
+    ctx.arc((x0 + S / 3) * U, (y0 + S / 3) * U, U * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
 
-    // 飞机剪影（机头朝出口，所以转 180°）
+    // 自家角里的白圈 + 飞机剪影（机头朝出口，所以转 180°）
+    ctx.beginPath();
+    ctx.arc(PAD.x * U, PAD.y * U, U * 0.36, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fill();
+    ctx.strokeStyle = alpha('#ffffff', 0.42);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
     ctx.save();
-    ctx.translate(PAD.x * U, (PAD.y - 0.14) * U);
+    ctx.translate(PAD.x * U, PAD.y * U);
     ctx.rotate(Math.PI);
-    plane(ctx, 0, 0, U * 0.30, alpha('#ffffff', 0.44));
+    plane(ctx, 0, 0, U * 0.30, alpha('#ffffff', 0.8));
     ctx.restore();
 
-    // 朝出口的箭头
-    var ay = (PAD.y + 0.40) * U;
+    // 朝出口的白色小箭头：说明飞机从这里滑进外圈第一格
     ctx.fillStyle = alpha('#ffffff', 0.8);
     ctx.beginPath();
-    ctx.moveTo(PAD.x * U, ay + U * 0.19);
-    ctx.lineTo((PAD.x - 0.21) * U, ay - U * 0.02);
-    ctx.lineTo((PAD.x + 0.21) * U, ay - U * 0.02);
+    ctx.moveTo((PAD.x + 0.07) * U, 2.65 * U);
+    ctx.lineTo((PAD.x - 0.10) * U, 2.52 * U);
+    ctx.lineTo((PAD.x + 0.24) * U, 2.52 * U);
     ctx.closePath();
     ctx.fill();
 
     ctx.restore();
+
+    // 待飞区 → 出发格的同色虚线（参考图里机场角伸出的那条引导线）。
+    // 从待飞位圆圈外沿起步，线尾落进出发格中心——画在外圈格子之前，
+    // 所以末段会被出发格盖住，像"钻进"格子里。
+    var pc = padCenter(p);
+    var sc = E.cellOf(p, 1);
+    if (sc) {
+      var tx = sc[0] + 0.5 - pc[0], ty = sc[1] + 0.5 - pc[1];
+      var tl = Math.sqrt(tx * tx + ty * ty) || 1;
+      tx /= tl; ty /= tl;
+      ctx.save();
+      ctx.setLineDash([U * 0.26, U * 0.20]);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = alpha(COL[p], on ? 0.78 : 0.14);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(BOARD_X + (pc[0] + tx * 0.58) * U, BOARD_Y + (pc[1] + ty * 0.58) * U);
+      ctx.lineTo(BOARD_X + (sc[0] + 0.5) * U, BOARD_Y + (sc[1] + 0.5) * U);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawBoard(ctx, state) {
@@ -1503,64 +1554,69 @@
       var bx = BASE[p][0];
       var by = BASE[p][1];
 
-      // 场地底色 + 边框都画在"以机场中心为原点、+y 朝外"的局部坐标里（正方形旋转后不变）。
-      // 边框要在待飞区出口处断开：先 clip 掉门洞那一段，再 stroke，
-      // 否则机场边框线会横穿待飞区，看着像两条线打架。
+      // 场地底色 + 边框都画在"以机场中心为原点、+y 朝外"的局部坐标里（正方形旋转后不变）
       ctx.save();
       ctx.translate(BOARD_X + (bx + 3) * U, BOARD_Y + (by + 3) * U);
       ctx.rotate(TAKE_ANGLE[p]);
 
-      ctx.fillStyle = alpha(COL[p], on ? 0.16 : 0.05);
+      ctx.fillStyle = alpha(COL[p], on ? 0.19 : 0.06);
       rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
       ctx.fill();
-
-      // 门洞：横向只比待飞区各宽 0.04 格（断头贴着方块边缘），纵向跨过边框线两侧
-      var dh0 = (PAD.x - PAD.w / 2 - 0.04) * U;
-      var dh1 = (PAD.x + PAD.w / 2 + 0.04) * U;
-      var dv0 = (2.7 - 0.26) * U;
-      var dv1 = (2.7 + 0.26) * U;
-
-      ctx.beginPath();
-      ctx.rect(-4 * U, -4 * U, 8 * U, 8 * U);      // 顺时针：保留区
-      ctx.moveTo(dh0, dv0);                         // 逆时针：挖掉门洞（nonzero 抵消）
-      ctx.lineTo(dh0, dv1);
-      ctx.lineTo(dh1, dv1);
-      ctx.lineTo(dh1, dv0);
-      ctx.closePath();
-      ctx.clip();
-
       ctx.strokeStyle = alpha(COL[p], on ? 0.75 : 0.18);
       ctx.lineWidth = 1.5;
-      rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
       ctx.stroke();
       ctx.restore();
 
-      // 机场内的停机位（4 架飞机停在机场内半部，外半部留给起飞区）
+      // 停机位：参考图那种白圈 + 本色飞机剪影
       for (var i = 0; i < 4; i++) {
         var pos = pieceAt(p, i, -1);
         var px = BOARD_X + pos[0] * U;
         var py = BOARD_Y + pos[1] * U;
-        ctx.fillStyle = 'rgba(0,0,0,0.24)';
         ctx.beginPath();
-        ctx.arc(px, py, U * 0.58, 0, Math.PI * 2);
+        ctx.arc(px, py, U * 0.56, 0, Math.PI * 2);
+        ctx.fillStyle = alpha('#ffffff', on ? 0.16 : 0.05);
         ctx.fill();
-        ctx.strokeStyle = alpha('#ffffff', on ? 0.13 : 0.05);
+        ctx.strokeStyle = alpha('#ffffff', on ? 0.30 : 0.08);
         ctx.lineWidth = 1;
         ctx.stroke();
+        if (on) plane(ctx, px, py, U * 0.34, alpha(COL[p], 0.62));
       }
 
       // 起飞区（待飞位）
       drawLaunchPad(ctx, p, on);
     }
 
-    // 外圈
+    // 外圈：彩色格子 + 格内白圈（参考图的"圆圈跑道"）
     for (var t = 0; t < E.TRACK.length; t++) {
       var cell = E.TRACK[t];
       var c = E.trackColor(t);
       var isStart = E.isStartCell(t);
-      ctx.fillStyle = alpha(COL[c], isStart ? 0.92 : 0.42);
-      rr(ctx, BOARD_X + (cell[0] + 0.07) * U, BOARD_Y + (cell[1] + 0.07) * U, U * 0.86, U * 0.86, U * 0.22);
+      var cx = BOARD_X + (cell[0] + 0.5) * U;
+      var cy = BOARD_Y + (cell[1] + 0.5) * U;
+
+      ctx.fillStyle = alpha(COL[c], isStart ? 0.95 : 0.82);
+      rr(ctx, cx - U * 0.46, cy - U * 0.46, U * 0.92, U * 0.92, U * 0.26);
       ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, U * 0.32, 0, Math.PI * 2);
+      ctx.fillStyle = alpha('#ffffff', isStart ? 0.95 : 0.34);
+      ctx.fill();
+      ctx.strokeStyle = alpha('#ffffff', isStart ? 0.92 : 0.55);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 出发格：白圈里放本色飞机，机头朝行进方向
+      if (isStart) {
+        var sp2 = t / 13;
+        var nxt = E.TRACK[(t + 1) % E.TRACK.length];
+        var ang = Math.atan2(nxt[1] - cell[1], nxt[0] - cell[0]) + Math.PI / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ang);
+        plane(ctx, 0, 0, U * 0.22, alpha(COL[sp2], 0.95));
+        ctx.restore();
+      }
     }
 
     // 飞行捷径
@@ -1579,65 +1635,72 @@
       plane(ctx, BOARD_X + (a[0] + 0.5) * U, BOARD_Y + (a[1] + 0.5) * U, U * 0.3, 'rgba(255,255,255,0.9)');
     }
 
-    // 终点通道
+    // 终点通道：比外圈格子窄一圈，和外圈之间留出明显的暗色间隔，
+    // 读起来是一条独立的回家跑道，而不是和外圈连成一片宽格子。
+    var CH_W = 0.64;
+    var CH_OFF = (1 - CH_W) / 2;
     for (var cp = 0; cp < 4; cp++) {
       for (var q = E.LAST_TRACK + 1; q < E.FINISH; q++) {
         var cc = E.cellOf(cp, q);
+        var chx = BOARD_X + (cc[0] + 0.5) * U;
+        var chy = BOARD_Y + (cc[1] + 0.5) * U;
         ctx.fillStyle = alpha(COL[cp], 0.8);
-        rr(ctx, BOARD_X + (cc[0] + 0.08) * U, BOARD_Y + (cc[1] + 0.08) * U, U * 0.84, U * 0.84, U * 0.2);
+        rr(ctx, BOARD_X + (cc[0] + CH_OFF) * U, BOARD_Y + (cc[1] + CH_OFF) * U, U * CH_W, U * CH_W, U * 0.18);
         ctx.fill();
+
+        // 通道格里的白圈，和外圈保持同一套画法
+        ctx.beginPath();
+        ctx.arc(chx, chy, U * 0.19, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.10)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.40)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
       }
     }
 
-    // 中心终点
-    var tri = [
-      [[6, 6], [6, 9]],
-      [[6, 6], [9, 6]],
-      [[9, 6], [9, 9]],
-      [[6, 9], [9, 9]]
-    ];
+    // 中心：四支指向正中的箭头（照参考图的正中样式）。
+    // 每支箭头 = 通道最后一格的延长三角，箭底顶在通道口、箭尖汇于 (7.5, 7.5)，
+    // 四支叠在一起读成一个风车。箭身上放一个白圈，正好是到达终点的落机位。
+    var CX = BOARD_X + 7.5 * U, CY = BOARD_Y + 7.5 * U;
     for (var tp = 0; tp < 4; tp++) {
-      var seg = tri[tp];
-      ctx.fillStyle = COL[tp];
+      var last = E.cellOf(tp, E.FINISH - 1);
+      var ux = 7.5 - (last[0] + 0.5);
+      var uy = 7.5 - (last[1] + 0.5);
+      var len = Math.sqrt(ux * ux + uy * uy) || 1;
+      ux /= len; uy /= len;                     // 指向中心的单位向量
+      var px2 = -uy, py2 = ux;                  // 垂直方向
+
+      // s：距中心的距离（格）；v：垂直偏移（格）
+      var pt = function (s, v) {
+        return [CX + (-ux * s + px2 * v) * U, CY + (-uy * s + py2 * v) * U];
+      };
       ctx.beginPath();
-      ctx.moveTo(BOARD_X + seg[0][0] * U, BOARD_Y + seg[0][1] * U);
-      ctx.lineTo(BOARD_X + seg[1][0] * U, BOARD_Y + seg[1][1] * U);
-      ctx.lineTo(BOARD_X + 7.5 * U, BOARD_Y + 7.5 * U);
+      var p0 = pt(1.5, -0.92);
+      ctx.moveTo(p0[0], p0[1]);
+      var p1b = pt(0, 0);
+      ctx.lineTo(p1b[0], p1b[1]);
+      var p2b = pt(1.5, 0.92);
+      ctx.lineTo(p2b[0], p2b[1]);
       ctx.closePath();
+      ctx.fillStyle = alpha(COL[tp], 0.95);
       ctx.fill();
-    }
-
-    // 外圈起飞格：从机场起飞区滑出来的落点，白边 + 行进方向箭头
-    for (var sp = 0; sp < 4; sp++) {
-      var c1 = E.TRACK[E.abs(sp, 1)];
-      var c2 = E.TRACK[E.abs(sp, 2)];
-      var son = !!(g && g.seats[sp]);
-      var sx = BOARD_X + (c1[0] + 0.07) * U;
-      var sy = BOARD_Y + (c1[1] + 0.07) * U;
-      var sw = U * 0.86;
-
-      ctx.fillStyle = alpha('#ffffff', son ? 0.18 : 0.04);
-      rr(ctx, sx, sy, sw, sw, U * 0.22);
-      ctx.fill();
-
-      ctx.strokeStyle = alpha('#ffffff', son ? 0.82 : 0.16);
-      ctx.lineWidth = Math.max(1.5, U * 0.09);
-      rr(ctx, sx, sy, sw, sw, U * 0.22);
+      // 暗色描边：四支箭头挨在一起时靠它分开，和外圈的暗色间隔同一套语言
+      ctx.strokeStyle = 'rgba(10,12,20,0.72)';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
 
-      // 格子中央一个朝行进方向的白色箭头，表示这是进场第一格
-      ctx.save();
-      ctx.translate(BOARD_X + (c1[0] + 0.5) * U, BOARD_Y + (c1[1] + 0.5) * U);
-      ctx.rotate(Math.atan2(c2[1] - c1[1], c2[0] - c1[0]));
-      ctx.fillStyle = son ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.3)';
+      // 箭身上的白圈 = 终点落机位（FIN 坐标与它重合）
+      var fp = FIN[tp];
       ctx.beginPath();
-      ctx.moveTo(U * 0.27, 0);
-      ctx.lineTo(-U * 0.13, -U * 0.21);
-      ctx.lineTo(-U * 0.13, U * 0.21);
-      ctx.closePath();
+      ctx.arc(BOARD_X + fp[0] * U, BOARD_Y + fp[1] * U, U * 0.34, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.fill();
-      ctx.restore();
+      ctx.strokeStyle = alpha(COL_DARK[tp], 0.55);
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
+
   }
 
   // 玩家昵称标签（画在机场中央，棋子起飞后露出来）
@@ -1745,7 +1808,7 @@
           x = BOARD_X + pos[0] * U;
           y = BOARD_Y + pos[1] * U;
           if (!spots[key]) { spots[key] = []; order.push(key); }
-          spots[key].push({ p: p, i: i, x: x, y: y });
+          spots[key].push({ p: p, i: i, x: x, y: y, rad: progRadius(prog) });
           if (state.pickable && state.pickable[p + ':' + i]) {
             spots[key][spots[key].length - 1].hot = true;
           }
@@ -1753,7 +1816,10 @@
 
         if (flying) {
           // 动画中的棋子最后单独画，保证在最上层
-          state._fly = { p: p, i: i, x: x, y: y, lift: lift, scale: scale };
+          // 半径在起点/终点之间插值，进出终点通道时不会突跳
+          var r0 = progRadius(anim.prev);
+          var r1 = progRadius(anim.prog);
+          state._fly = { p: p, i: i, x: x, y: y, lift: lift, scale: scale, rad: r0 + (r1 - r0) * e };
         }
       }
     }
@@ -1771,7 +1837,7 @@
         var sy = s.y - off * 0.5;
         s.sx = sx;
         s.sy = sy;
-        var r = U * 0.42;
+        var r = s.rad || U * 0.42;
 
         if (s.hot) {
           var pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
@@ -1794,7 +1860,7 @@
         ctx.arc(f.x, f.y - f.lift * U, U * (0.42 + f.lift * 0.14), 0, Math.PI * 2);
         ctx.fill();
       }
-      pieceDisc(ctx, f.x, f.y - f.lift * U, U * 0.42, f.p, { scale: f.scale, lift: f.lift, groundY: f.y });
+      pieceDisc(ctx, f.x, f.y - f.lift * U, f.rad || U * 0.42, f.p, { scale: f.scale, lift: f.lift, groundY: f.y });
       state._fly = null;
     }
   }

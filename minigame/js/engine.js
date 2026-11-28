@@ -13,8 +13,11 @@
 (function (root) {
   'use strict';
 
-  var COLORS = ['red', 'yellow', 'blue', 'green'];
-  var COLOR_NAMES = ['红', '黄', '蓝', '绿'];
+  // 方位（与参考图一致）：0 左上黄 / 1 右上蓝 / 2 右下绿 / 3 左下红。
+  // 颜色跟着 BASE 下标走，所以只改这张表就能换方位，跳格/捷径的相位不受影响
+  // （跳格判定用的是 prog % 4，各家自己的颜色下标恒等于 p）。
+  var COLORS = ['yellow', 'blue', 'green', 'red'];
+  var COLOR_NAMES = ['黄', '蓝', '绿', '红'];
   var FINISH = 57;
   var LAST_TRACK = 51;
   var LAUNCH = 0;
