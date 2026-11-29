@@ -1362,10 +1362,9 @@
     [-1.15, -1.55], [1.15, -1.55],
     [-1.15, -0.20], [1.15, -0.20]
   ];
-  // 待飞区：机场内角一块对角切开的方块（照参考图）。
-  // 自家色三角朝出口（+y），另一块是相邻家的出发角，纯装饰。
+  // 待飞区：只比一格大一点，外侧穿过机场边框的门洞、顶进外圈格子 0.07 格（与棋盘接壤）
   // 局部坐标：原点=机场中心，+y 朝外；出口格恒在 (-1.5, 3.5)。
-  var PAD = { x: -1.46, y: 2.18, w: 1.35, h: 1.35 };
+  var PAD = { x: -1.45, y: 2.42, w: 1.38, h: 1.44 };
 
   function baseToWorld(p, lx, ly) {
     var b = BASE[p];
@@ -1375,7 +1374,7 @@
   }
 
   function padCenter(p) {
-    return baseToWorld(p, PAD.x, PAD.y);
+    return baseToWorld(p, PAD.x, PAD.y - 0.14);
   }
 
   function pieceAt(p, i, prog) {
@@ -1442,100 +1441,64 @@
   // （四个出口在"以机场中心为原点、朝外为 +y"的局部坐标里都落在 (-1.5, 3.5)，旋转即可复用）
   var TAKE_ANGLE = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
 
-  // 待飞区：机场内角对角切开的方块，自家色三角就是待飞位
+  // 待飞区：只比一个棋盘格大一圈，外侧顶到外圈格子边缘，看着就是从机场接出去的
   function drawLaunchPad(ctx, p, on) {
     var b = BASE[p];
     ctx.save();
     ctx.translate(BOARD_X + (b[0] + 3) * U, BOARD_Y + (b[1] + 3) * U);
     ctx.rotate(TAKE_ANGLE[p]);
 
-    var x0 = -2.45, y0 = 1.25, S = 1.35;         // 角块范围（贴着机场内角，留出圆角）
-    // 邻家 = 待飞区所在那个角斜对面的机场（逆时针一位，p+3）。
-    // 参考图里蓝方待飞区上盖着黄三角，就是因为蓝方内角正对黄方机场。
-    var nx = (p + 3) % 4;
+    var x0 = PAD.x - PAD.w / 2;
+    var y0 = PAD.y - PAD.h / 2;
 
-    // 裁到机场圆角矩形里：角块是方的，不裁会顶出机场的圆角
-    rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
-    ctx.clip();
-
-    // 相邻家的出发角（左上三角，朝 -x）
-    ctx.fillStyle = alpha(COL[nx], on ? 0.52 : 0.10);
-    ctx.beginPath();
-    ctx.moveTo(x0 * U, y0 * U);
-    ctx.lineTo(x0 * U, (y0 + S) * U);
-    ctx.lineTo((x0 + S) * U, y0 * U);
-    ctx.closePath();
+    // 暗色凹槽 + 本色描边：在机场彩色底上才分得出来
+    ctx.fillStyle = 'rgba(0,0,0,' + (on ? 0.30 : 0.10) + ')';
+    rr(ctx, x0 * U, y0 * U, PAD.w * U, PAD.h * U, U * 0.20);
     ctx.fill();
-
-    // 自家待飞位（右下三角，正对出口）
-    ctx.beginPath();
-    ctx.moveTo(x0 * U, (y0 + S) * U);
-    ctx.lineTo((x0 + S) * U, (y0 + S) * U);
-    ctx.lineTo((x0 + S) * U, y0 * U);
-    ctx.closePath();
-    ctx.fillStyle = alpha(COL[p], on ? 0.80 : 0.12);
-    ctx.fill();
-    ctx.strokeStyle = alpha('#ffffff', on ? 0.62 : 0.12);
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = alpha(COL[p], on ? 0.9 : 0.14);
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
+    // 未参加的座位只留一块淡底，不画细节，免得画面发脏
     if (!on) { ctx.restore(); return; }
 
-    // 邻家那个角里的白圈（只有圈，不放飞机）
-    ctx.beginPath();
-    ctx.arc((x0 + S / 3) * U, (y0 + S / 3) * U, U * 0.26, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.42)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    // 四角 L 形角标
+    var k = U * 0.22;
+    var inx = U * 0.10;
+    // 底部朝外、会被外圈格子压住一截，所以只画内侧两个角标，底部交给箭头表达"出口"
+    var cs = [
+      [x0 * U + inx, y0 * U + inx, 1, 1],
+      [(x0 + PAD.w) * U - inx, y0 * U + inx, -1, 1]
+    ];
+    ctx.strokeStyle = alpha('#ffffff', 0.78);
+    ctx.lineWidth = Math.max(1.1, U * 0.075);
+    for (var c = 0; c < cs.length; c++) {
+      var q = cs[c];
+      ctx.beginPath();
+      ctx.moveTo(q[0] + q[2] * k, q[1]);
+      ctx.lineTo(q[0], q[1]);
+      ctx.lineTo(q[0], q[1] + q[3] * k);
+      ctx.stroke();
+    }
 
-    // 自家角里的白圈 + 飞机剪影（机头朝出口，所以转 180°）
-    ctx.beginPath();
-    ctx.arc(PAD.x * U, PAD.y * U, U * 0.36, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fill();
-    ctx.strokeStyle = alpha('#ffffff', 0.42);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
+    // 飞机剪影（机头朝出口，所以转 180°）
     ctx.save();
-    ctx.translate(PAD.x * U, PAD.y * U);
+    ctx.translate(PAD.x * U, (PAD.y - 0.14) * U);
     ctx.rotate(Math.PI);
-    plane(ctx, 0, 0, U * 0.30, alpha('#ffffff', 0.8));
+    plane(ctx, 0, 0, U * 0.30, alpha('#ffffff', 0.44));
     ctx.restore();
 
-    // 朝出口的白色小箭头：说明飞机从这里滑进外圈第一格
+    // 朝出口的箭头
+    var ay = (PAD.y + 0.40) * U;
     ctx.fillStyle = alpha('#ffffff', 0.8);
     ctx.beginPath();
-    ctx.moveTo((PAD.x + 0.07) * U, 2.65 * U);
-    ctx.lineTo((PAD.x - 0.10) * U, 2.52 * U);
-    ctx.lineTo((PAD.x + 0.24) * U, 2.52 * U);
+    ctx.moveTo(PAD.x * U, ay + U * 0.19);
+    ctx.lineTo((PAD.x - 0.21) * U, ay - U * 0.02);
+    ctx.lineTo((PAD.x + 0.21) * U, ay - U * 0.02);
     ctx.closePath();
     ctx.fill();
 
     ctx.restore();
-
-    // 待飞区 → 出发格的同色虚线（参考图里机场角伸出的那条引导线）。
-    // 从待飞位圆圈外沿起步，线尾落进出发格中心——画在外圈格子之前，
-    // 所以末段会被出发格盖住，像"钻进"格子里。
-    var pc = padCenter(p);
-    var sc = E.cellOf(p, 1);
-    if (sc) {
-      var tx = sc[0] + 0.5 - pc[0], ty = sc[1] + 0.5 - pc[1];
-      var tl = Math.sqrt(tx * tx + ty * ty) || 1;
-      tx /= tl; ty /= tl;
-      ctx.save();
-      ctx.setLineDash([U * 0.26, U * 0.20]);
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = alpha(COL[p], on ? 0.78 : 0.14);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(BOARD_X + (pc[0] + tx * 0.58) * U, BOARD_Y + (pc[1] + ty * 0.58) * U);
-      ctx.lineTo(BOARD_X + (sc[0] + 0.5) * U, BOARD_Y + (sc[1] + 0.5) * U);
-      ctx.stroke();
-      ctx.restore();
-    }
   }
 
   function drawBoard(ctx, state) {
@@ -1554,7 +1517,9 @@
       var bx = BASE[p][0];
       var by = BASE[p][1];
 
-      // 场地底色 + 边框都画在"以机场中心为原点、+y 朝外"的局部坐标里（正方形旋转后不变）
+      // 场地底色 + 边框都画在"以机场中心为原点、+y 朝外"的局部坐标里（正方形旋转后不变）。
+      // 边框要在待飞区出口处断开：先 clip 掉门洞那一段，再 stroke，
+      // 否则机场边框线会横穿待飞区，看着像两条线打架。
       ctx.save();
       ctx.translate(BOARD_X + (bx + 3) * U, BOARD_Y + (by + 3) * U);
       ctx.rotate(TAKE_ANGLE[p]);
@@ -1562,8 +1527,25 @@
       ctx.fillStyle = alpha(COL[p], on ? 0.19 : 0.06);
       rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
       ctx.fill();
+
+      // 门洞：横向只比待飞区各宽 0.04 格（断头贴着方块边缘），纵向跨过边框线两侧
+      var dh0 = (PAD.x - PAD.w / 2 - 0.04) * U;
+      var dh1 = (PAD.x + PAD.w / 2 + 0.04) * U;
+      var dv0 = (2.7 - 0.26) * U;
+      var dv1 = (2.7 + 0.26) * U;
+
+      ctx.beginPath();
+      ctx.rect(-4 * U, -4 * U, 8 * U, 8 * U);      // 顺时针：保留区
+      ctx.moveTo(dh0, dv0);                         // 逆时针：挖掉门洞（nonzero 抵消）
+      ctx.lineTo(dh0, dv1);
+      ctx.lineTo(dh1, dv1);
+      ctx.lineTo(dh1, dv0);
+      ctx.closePath();
+      ctx.clip();
+
       ctx.strokeStyle = alpha(COL[p], on ? 0.75 : 0.18);
       ctx.lineWidth = 1.5;
+      rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
       ctx.stroke();
       ctx.restore();
 
