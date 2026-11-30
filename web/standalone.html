@@ -1362,9 +1362,11 @@
     [-1.15, -1.55], [1.15, -1.55],
     [-1.15, -0.20], [1.15, -0.20]
   ];
-  // 待飞区：只比一格大一点，外侧穿过机场边框的门洞、顶进外圈格子 0.07 格（与棋盘接壤）
+  // 待飞区：一条竖着的小跑道，主体留在机场边框内（边界线 2.70）。
+  // 底边 2.70 与边框线中心齐平，跑道不透明，把框线在跑道宽度内整段盖掉，
+  // 看上去是"机场边界与跑道交叉、但不穿过跑道"，机场外沿也不再凸出一块。
   // 局部坐标：原点=机场中心，+y 朝外；出口格恒在 (-1.5, 3.5)。
-  var PAD = { x: -1.45, y: 2.42, w: 1.38, h: 1.44 };
+  var PAD = { x: -1.45, y: 2.02, w: 0.96, h: 1.36 };
 
   function baseToWorld(p, lx, ly) {
     var b = BASE[p];
@@ -1388,7 +1390,10 @@
   // 棋子半径：终点通道比外圈窄，进了通道把棋子也收小一圈，
   // 否则棋子会盖住通道两侧的暗色间隔、又贴回外圈格子上。
   function progRadius(prog) {
-    if (prog === -1 || prog === E.LAUNCH) return 0.42 * U;
+    // 待飞跑道 0.96 格宽，棋子取 0.33U：与停机位里的飞机剪影（0.34U）同大，
+    // 又能在 4 架叠放时不溢出跑道
+    if (prog === E.LAUNCH) return 0.33 * U;
+    if (prog === -1) return 0.42 * U;
     if (prog === E.FINISH) return 0.36 * U;
     if (prog > E.LAST_TRACK) return 0.30 * U;
     return 0.42 * U;
@@ -1437,11 +1442,14 @@
     }
   }
 
-  // 机场朝向：红朝下、黄朝左、蓝朝上、绿朝右
-  // （四个出口在"以机场中心为原点、朝外为 +y"的局部坐标里都落在 (-1.5, 3.5)，旋转即可复用）
+  // 机场朝向（下标与 BASE/COLORS 对齐：0 黄 / 1 蓝 / 2 绿 / 3 红）：
+  // 黄朝下、蓝朝左、绿朝上、红朝右。
+  // 四个出口在"以机场中心为原点、朝外为 +y"的局部坐标里都落在 (-1.5, 3.5)，旋转即可复用。
   var TAKE_ANGLE = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
 
-  // 待飞区：只比一个棋盘格大一圈，外侧顶到外圈格子边缘，看着就是从机场接出去的
+  // 待飞区：机场内角的一条小跑道。
+  // 沥青是不透明深灰，压在机场边框线上，把那一小段边框线盖断 ——
+  // 这就是"边界与跑道交叉，但不穿过跑道"，同时机场外沿不会凸出任何东西。
   function drawLaunchPad(ctx, p, on) {
     var b = BASE[p];
     ctx.save();
@@ -1451,52 +1459,39 @@
     var x0 = PAD.x - PAD.w / 2;
     var y0 = PAD.y - PAD.h / 2;
 
-    // 暗色凹槽 + 本色描边：在机场彩色底上才分得出来
-    ctx.fillStyle = 'rgba(0,0,0,' + (on ? 0.30 : 0.10) + ')';
-    rr(ctx, x0 * U, y0 * U, PAD.w * U, PAD.h * U, U * 0.20);
-    ctx.fill();
-    ctx.strokeStyle = alpha(COL[p], on ? 0.9 : 0.14);
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-
-    // 未参加的座位只留一块淡底，不画细节，免得画面发脏
+    // 未参加的座位不画跑道：没有跑道就不用帮它把边框线盖断，
+    // 也避免不透明沥青在空机场上留一块纯黑（2 人局里非常抢眼）
     if (!on) { ctx.restore(); return; }
 
-    // 四角 L 形角标
-    var k = U * 0.22;
-    var inx = U * 0.10;
-    // 底部朝外、会被外圈格子压住一截，所以只画内侧两个角标，底部交给箭头表达"出口"
-    var cs = [
-      [x0 * U + inx, y0 * U + inx, 1, 1],
-      [(x0 + PAD.w) * U - inx, y0 * U + inx, -1, 1]
-    ];
-    ctx.strokeStyle = alpha('#ffffff', 0.78);
-    ctx.lineWidth = Math.max(1.1, U * 0.075);
-    for (var c = 0; c < cs.length; c++) {
-      var q = cs[c];
-      ctx.beginPath();
-      ctx.moveTo(q[0] + q[2] * k, q[1]);
-      ctx.lineTo(q[0], q[1]);
-      ctx.lineTo(q[0], q[1] + q[3] * k);
-      ctx.stroke();
-    }
-
-    // 飞机剪影（机头朝出口，所以转 180°）
-    ctx.save();
-    ctx.translate(PAD.x * U, (PAD.y - 0.14) * U);
-    ctx.rotate(Math.PI);
-    plane(ctx, 0, 0, U * 0.30, alpha('#ffffff', 0.44));
-    ctx.restore();
-
-    // 朝出口的箭头
-    var ay = (PAD.y + 0.40) * U;
-    ctx.fillStyle = alpha('#ffffff', 0.8);
-    ctx.beginPath();
-    ctx.moveTo(PAD.x * U, ay + U * 0.19);
-    ctx.lineTo((PAD.x - 0.21) * U, ay - U * 0.02);
-    ctx.lineTo((PAD.x + 0.21) * U, ay - U * 0.02);
-    ctx.closePath();
+    // 1. 沥青：不透明（要盖住边框线），掺一点本队色，避免四家机场各多一块死黑
+    ctx.fillStyle = '#11161f';
+    rr(ctx, x0 * U, y0 * U, PAD.w * U, PAD.h * U, U * 0.19);
     ctx.fill();
+    ctx.fillStyle = alpha(COL[p], 0.12);
+    rr(ctx, x0 * U, y0 * U, PAD.w * U, PAD.h * U, U * 0.19);
+    ctx.fill();
+    ctx.strokeStyle = alpha(COL[p], 0.46);
+    ctx.lineWidth = Math.max(1, U * 0.05);
+    ctx.stroke();
+
+    // 2. 入口停止线：跑道上端一条粗白线。1× 下只有约 22×32px，
+    //    斑马纹/中线一律挤成"图标"（竖条像文本对齐、横条像列表行），只留这一条
+    ctx.fillStyle = alpha('#ffffff', 0.5);
+    rr(ctx, (PAD.x - 0.26) * U, (y0 + 0.12) * U, 0.52 * U, 0.062 * U, U * 0.03);
+    ctx.fill();
+
+    // 3. 出口 chevron（路面导向标，不是实心三角——实心三角太像按钮）
+    var ay = (y0 + PAD.h - 0.24) * U;
+    var ty = (y0 + PAD.h - 0.05) * U;
+    ctx.strokeStyle = alpha(COL[p], 0.94);
+    ctx.lineWidth = U * 0.095;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.moveTo((PAD.x - 0.25) * U, ay);
+    ctx.lineTo(PAD.x * U, ty);
+    ctx.lineTo((PAD.x + 0.25) * U, ay);
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -1518,8 +1513,8 @@
       var by = BASE[p][1];
 
       // 场地底色 + 边框都画在"以机场中心为原点、+y 朝外"的局部坐标里（正方形旋转后不变）。
-      // 边框要在待飞区出口处断开：先 clip 掉门洞那一段，再 stroke，
-      // 否则机场边框线会横穿待飞区，看着像两条线打架。
+      // 边框画完整一圈、不开洞：待飞区跑道是不透明的，画在它后面，
+      // 自然把跑道宽度内的那段边框线盖断（交叉但不穿过）。
       ctx.save();
       ctx.translate(BOARD_X + (bx + 3) * U, BOARD_Y + (by + 3) * U);
       ctx.rotate(TAKE_ANGLE[p]);
@@ -1528,24 +1523,8 @@
       rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
       ctx.fill();
 
-      // 门洞：横向只比待飞区各宽 0.04 格（断头贴着方块边缘），纵向跨过边框线两侧
-      var dh0 = (PAD.x - PAD.w / 2 - 0.04) * U;
-      var dh1 = (PAD.x + PAD.w / 2 + 0.04) * U;
-      var dv0 = (2.7 - 0.26) * U;
-      var dv1 = (2.7 + 0.26) * U;
-
-      ctx.beginPath();
-      ctx.rect(-4 * U, -4 * U, 8 * U, 8 * U);      // 顺时针：保留区
-      ctx.moveTo(dh0, dv0);                         // 逆时针：挖掉门洞（nonzero 抵消）
-      ctx.lineTo(dh0, dv1);
-      ctx.lineTo(dh1, dv1);
-      ctx.lineTo(dh1, dv0);
-      ctx.closePath();
-      ctx.clip();
-
       ctx.strokeStyle = alpha(COL[p], on ? 0.75 : 0.18);
       ctx.lineWidth = 1.5;
-      rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
       ctx.stroke();
       ctx.restore();
 
@@ -1810,16 +1789,48 @@
 
     // 落在地面上的棋子
     for (var oi = 0; oi < order.length; oi++) {
-      var list = spots[order[oi]];
-      for (var n = 0; n < list.length; n++) {
+      var key = order[oi];
+      var list = spots[key];
+      var isPad = key.charAt(0) === 'p';
+
+      // 待飞区：沿出口方向纵向错位叠放（不是排队，跑道标线要留着看得见）。
+      // 出口方向 = 局部 (0,1) 经 TAKE_ANGLE 旋转，四家共用一份逻辑。
+      var ex = 0, ey = 0;
+      if (isPad) {
+        var ang = TAKE_ANGLE[list[0].p];
+        ex = -Math.sin(ang);
+        ey = Math.cos(ang);
+      }
+
+      // 可点的那一架放到最上层，保证"看到的就是能点的"
+      var seq = [];
+      for (var n0 = 0; n0 < list.length; n0++) seq.push(n0);
+      if (isPad && list.length > 1) {
+        seq.sort(function (a, b) {
+          var ha = list[a].hot ? 1 : 0, hb = list[b].hot ? 1 : 0;
+          return ha !== hb ? ha - hb : a - b;
+        });
+      }
+
+      for (var q = 0; q < seq.length; q++) {
+        var n = seq[q];
         var s = list[n];
-        var gap = order[oi].charAt(0) === 'p' ? 0.11 : 0.24;
-        var off = list.length > 1 ? (n - (list.length - 1) / 2) * U * gap : 0;
-        var sx = s.x + off;
-        var sy = s.y - off * 0.5;
+        var sx, sy, r = s.rad || U * 0.42;
+        var shade = 0;
+
+        if (isPad) {
+          var step = U * 0.115;
+          var k2 = n - (list.length - 1) / 2;
+          sx = s.x + ex * k2 * step;
+          sy = s.y + ey * k2 * step;
+          shade = Math.max(0, -k2) * 0.045;       // 后层压暗一档，叠放才有层次
+        } else {
+          var off = list.length > 1 ? (n - (list.length - 1) / 2) * U * 0.24 : 0;
+          sx = s.x + off;
+          sy = s.y - off * 0.5;
+        }
         s.sx = sx;
         s.sy = sy;
-        var r = s.rad || U * 0.42;
 
         if (s.hot) {
           var pulse = 0.5 + 0.5 * Math.sin(time * 0.006);
@@ -1830,6 +1841,12 @@
           ctx.stroke();
         }
         pieceDisc(ctx, sx, sy, r, s.p, {});
+        if (shade > 0.005) {
+          ctx.fillStyle = 'rgba(0,0,0,' + shade.toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(sx, sy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
