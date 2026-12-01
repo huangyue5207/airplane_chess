@@ -86,6 +86,89 @@ ok('落到 7 应撞掉蓝方棋子', r4.bumps.length >= 1, r4.bumps);
 E.apply(g, 0, 0, 2);
 ok('被撞棋子回到机场', g.pieces[2][1] === -1);
 
+console.log('--- 迭子（叠子）规则 ---');
+// 迭子 = 同一家的 2 架飞机停在同一格
+function progOf(seat, targetAbs) {
+  for (var q = 1; q <= E.LAST_TRACK; q++) if (E.abs(seat, q) === targetAbs) return q;
+  return -1;
+}
+function stackOn(gg, seat, prog) {           // 让 seat 的两架叠在 prog 上
+  gg.pieces[seat][0] = prog;
+  gg.pieces[seat][1] = prog;
+}
+
+// 1) 正好落在迭子上 → 撞机，迭子全部 + 自己 一起回机场
+var gd = E.newGame(['human', 'ai', null, 'ai']);
+gd.pieces[0][0] = 5;                          // 黄 prog 5 掷 2 → prog 7
+stackOn(gd, 3, progOf(3, E.abs(0, 7)));
+var rd = E.plan(gd, 0, 0, 2);
+ok('落到敌方迭子上触发同归于尽', rd.to === 7 && rd.selfBack && rd.bumps.length === 2, rd);
+E.apply(gd, 0, 0, 2);
+ok('撞迭子后自己回机场', gd.pieces[0][0] === -1, gd.pieces[0]);
+ok('撞迭子后敌方两架都回机场', gd.pieces[3][0] === -1 && gd.pieces[3][1] === -1, gd.pieces[3]);
+
+// 2) 非 6 点越过迭子 → 走到迭子格后倒退剩余步数（距离 3 掷 5，退 2 格到起点 +1）
+var gb = E.newGame(['human', 'ai', null, 'ai']);
+gb.pieces[0][0] = 5;
+stackOn(gb, 3, progOf(3, E.abs(0, 8)));
+var rb = E.plan(gb, 0, 0, 5);
+ok('被迭子挡住：走 3 步到迭子格、倒退 2 步停在起点 +1', rb.to === 6 && rb.blocked && !rb.selfBack, rb);
+ok('被挡时路径含回退', rb.steps.join() === '6,7,8,7,6', rb.steps);
+
+// 3) 掷 6 → 停在迭子上面，不撞机；下次掷骰必须先走这架
+var gs = E.newGame(['human', 'ai', null, 'ai']);
+gs.pieces[0][0] = 5;
+gs.pieces[0][1] = 20;                         // 另一架可走的飞机，用来验证"只能选卡住的"
+stackOn(gs, 3, progOf(3, E.abs(0, 8)));
+var rs = E.plan(gs, 0, 0, 6);
+ok('掷 6 停在迭子上、不撞机', rs.to === 8 && rs.stuck && !rs.selfBack && rs.bumps.length === 0, rs);
+E.apply(gs, 0, 0, 6);
+ok('卡住后被标记', gs.stuck[0][0] === true, gs.stuck[0]);
+ok('卡住时只能走这一架', E.movable(gs, 0, 3).join() === '0', E.movable(gs, 0, 3));
+E.apply(gs, 0, 0, 3);
+ok('走完之后卡住标记解除', gs.stuck[0][0] === false, gs.stuck[0]);
+
+// 4) 捷径落点有敌方迭子 → 不能穿越虚线，绕行走外圈
+var gf = E.newGame(['human', 'ai', null, 'ai']);
+gf.pieces[0][0] = 14;                         // 掷 4 落到 18（捷径入口）
+stackOn(gf, 3, progOf(3, E.abs(0, E.FLY_TO)));
+var rf = E.plan(gf, 0, 0, 4);
+ok('捷径被迭子堵住时不飞、改跳 4 格绕行', rf.to === 22 && rf.flyBlocked && !rf.flew, rf);
+
+// 5) 捷径落点只有 1 架 → 正常穿越并撞掉
+var gf2 = E.newGame(['human', 'ai', null, 'ai']);
+gf2.pieces[0][0] = 14;
+gf2.pieces[3][0] = progOf(3, E.abs(0, E.FLY_TO));
+var rf2 = E.plan(gf2, 0, 0, 4);
+ok('捷径落点单架可穿越并撞掉', rf2.to === E.FLY_TO && rf2.flew && rf2.bumps.length === 1, rf2);
+
+// 6) 跳跃路线（中间格，不含落点）有敌方迭子 → 跳跃失效
+var gj = E.newGame(['human', 'ai', null, 'ai']);
+gj.pieces[0][0] = 1;                          // 掷 5 落到 6（跳格），本应跳到 10
+stackOn(gj, 3, progOf(3, E.abs(0, 8)));
+var rj = E.plan(gj, 0, 0, 5);
+ok('跳跃路线上有敌方迭子则跳跃失效', rj.to === 6 && rj.jumpBlocked && !rj.jumped, rj);
+
+// 7) 跳跃落点有敌方迭子（不在路线上）→ 照跳，落地同归于尽
+var gj2 = E.newGame(['human', 'ai', null, 'ai']);
+gj2.pieces[0][0] = 1;
+stackOn(gj2, 3, progOf(3, E.abs(0, 10)));
+var rj2 = E.plan(gj2, 0, 0, 5);
+ok('跳跃落点是敌方迭子时照跳并同归于尽', rj2.jumped && rj2.to === 10 && rj2.selfBack, rj2);
+
+// 8) 自己的迭子不阻挡
+var go = E.newGame(['human', 'ai', null, 'ai']);
+go.pieces[0][0] = 5; go.pieces[0][1] = 8; go.pieces[0][2] = 8;
+var ro = E.plan(go, 0, 0, 5);
+ok('自己的迭子不阻挡，正常通过并跳格', ro.to === 14 && ro.jumped && !ro.blocked, ro);
+
+// 9) 敌方单架不阻挡
+var ge2 = E.newGame(['human', 'ai', null, 'ai']);
+ge2.pieces[0][0] = 5;
+ge2.pieces[3][0] = progOf(3, E.abs(0, 8));
+var re2 = E.plan(ge2, 0, 0, 5);
+ok('敌方单架不阻挡，可正常穿过', re2.to === 14 && !re2.blocked, re2);
+
 console.log('--- 终点反弹 ---');
 g.pieces[0][0] = 55;
 var r5 = E.plan(g, 0, 0, 3);

@@ -81,6 +81,9 @@
       winner: -1,
       rank: [],
       pieces: [[-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1], [-1, -1, -1, -1]],
+      // 卡在敌方迭子上的飞机：下一次掷骰必须先走它（掷 6 时自动走的就是这架）
+      stuck: [[false, false, false, false], [false, false, false, false],
+              [false, false, false, false], [false, false, false, false]],
       missStreak: [0, 0, 0, 0],
       log: []
     };
@@ -109,6 +112,12 @@
   }
 
   function movable(g, p, dice) {
+    // 卡在敌方迭子上的飞机，本回合只能走它（传统规则的「下次掷骰自动走这架」）
+    if (g.stuck) {
+      for (var s = 0; s < g.pieces[p].length; s++) {
+        if (g.stuck[p][s] && g.pieces[p][s] !== -1 && g.pieces[p][s] !== FINISH) return [s];
+      }
+    }
     var out = [];
     for (var i = 0; i < g.pieces[p].length; i++) {
       var prog = g.pieces[p][i];
@@ -122,89 +131,193 @@
     return out;
   }
 
+  // ---------- 迭子（同色飞机同格 ≥2 架）与阻挡 ----------
+  // 规则对齐传统飞行棋的「迭机」，四条判定：
+  //   (a) 正好停在迭子上        → 撞机，迭子全部 + 自己 一起回机场
+  //   (b) 掷 6 且距离 < 6       → 停在迭子上面，下次掷骰必须先走这架（不撞机）
+  //   (c) 其它点数且距离 < 点数 → 不能在迭子上飞过，走到迭子格后倒退剩余步数
+  //   (d) 自己的迭子不阻挡，可以自由穿过和落上
+
+  // 某格（外圈绝对序号 a）上的敌方飞机列表
+  function enemiesAt(g, p, a) {
+    var out = [];
+    for (var op = 0; op < g.pieces.length; op++) {
+      if (op === p || !g.seats[op]) continue;
+      var arr = g.pieces[op];
+      for (var j = 0; j < arr.length; j++) {
+        var pr = arr[j];
+        if (pr >= 1 && pr <= LAST_TRACK && abs(op, pr) === a) out.push([op, j]);
+      }
+    }
+    return out;
+  }
+
+  // 该格是否有敌方迭子（同一家的 ≥2 架才算，混色各一架不算）
+  function enemyStackAt(g, p, a) {
+    var out = [];
+    var bySeat = {};
+    for (var op = 0; op < g.pieces.length; op++) {
+      if (op === p || !g.seats[op]) continue;
+      var arr = g.pieces[op];
+      for (var j = 0; j < arr.length; j++) {
+        var pr = arr[j];
+        if (pr >= 1 && pr <= LAST_TRACK && abs(op, pr) === a) {
+          out.push([op, j]);
+          bySeat[op] = (bySeat[op] || 0) + 1;
+        }
+      }
+    }
+    for (var k in bySeat) { if (bySeat[k] >= 2) return out; }
+    return null;
+  }
+
   // 计算移动结果（不修改原局面）：返回路径与撞回的子
   function plan(g, p, i, dice) {
     var start = g.pieces[p][i];
     var steps = [];
-    var prog;
+    var bumps = [];
+    var r = {
+      from: start, to: start, steps: steps, bumps: bumps,
+      jumped: false, flew: false,
+      blocked: false,       // 被敌方迭子挡住，剩余步数后退
+      stuck: false,         // 掷 6 卡在敌方迭子上
+      selfBack: false,      // 撞上迭子，自己也被打回机场
+      jumpBlocked: false,   // 跳跃路线上有敌方迭子，跳跃失效
+      flyBlocked: false     // 捷径落点有敌方迭子，改走外圈
+    };
 
     if (start === -1) {
       // 停机坪 → 起飞区：起飞本身不消耗点数，飞机停在待飞位上，
       // 等下一次掷骰才从起飞区滑进外圈第 1 格。
-      prog = LAUNCH;
+      r.to = LAUNCH;
       steps.push(LAUNCH);
-    } else {
-      prog = start;
-      var over = start + dice - FINISH;
-      if (over > 0) {
-        // 超出终点则反弹
-        for (var k = 0; k < dice; k++) {
-          prog += k < dice - over ? 1 : -1;
-          steps.push(prog);
-        }
-      } else {
-        for (var k2 = 0; k2 < dice; k2++) { prog += 1; steps.push(prog); }
-      }
+      return r;
     }
 
-    var bumps = [];
-    var landOn = function (q) {
-      if (q < 1 || q > LAST_TRACK) return;
-      var a = abs(p, q);
-      for (var op = 0; op < g.pieces.length; op++) {
-        if (op === p || !g.seats[op]) continue;
-        var arr = g.pieces[op];
-        for (var j = 0; j < arr.length; j++) {
-          var pr = arr[j];
-          if (pr >= 1 && pr <= LAST_TRACK && abs(op, pr) === a) bumps.push([op, j]);
+    var prog = start;
+    var remain = dice;
+    var dir = 1;
+    var halted = false;
+
+    while (remain > 0) {
+      var np = prog + dir;
+      // 越过终点则掉头（终点反弹，和原来一致）
+      if (dir > 0 && np > FINISH) { dir = -1; np = prog - 1; }
+
+      if (np >= 1 && np <= LAST_TRACK) {
+        var st = enemyStackAt(g, p, abs(p, np));
+        if (st) {
+          if (remain === 1) {
+            // (a) 正好落在迭子上：撞机，双方全部回机场
+            prog = np; steps.push(np); remain--;
+            for (var b0 = 0; b0 < st.length; b0++) bumps.push(st[b0]);
+            r.selfBack = true;
+            halted = true;
+            break;
+          }
+          if (dice === 6) {
+            // (b) 6 点：停在迭子上面，下次掷骰必须先走这架
+            prog = np; steps.push(np); remain--;
+            r.stuck = true;
+            halted = true;
+            break;
+          }
+          // (c) 其它点数：走到迭子格，再倒退剩余步数（退不出去就停在出发格）
+          prog = np; steps.push(np);
+          var back = remain - 1;
+          for (var b1 = 0; b1 < back; b1++) {
+            prog -= 1;
+            if (prog < 1) { prog = 1; steps.push(prog); break; }
+            steps.push(prog);
+          }
+          r.blocked = true;
+          halted = true;
+          break;
         }
       }
+
+      prog = np;
+      steps.push(prog);
+      remain--;
+    }
+
+    r.to = prog;
+    if (halted) return r;                     // 撞迭子 / 卡住 / 被挡：都不再跳格
+    if (prog < 1 || prog > LAST_TRACK) return r;   // 进通道或终点，不触发跳格
+
+    // 落点判定：单架吃掉，迭子同归于尽
+    var seenBump = {};
+    var settle = function (q) {
+      if (q < 1 || q > LAST_TRACK) return false;
+      var e = enemiesAt(g, p, abs(p, q));
+      if (!e.length) return false;
+      for (var m = 0; m < e.length; m++) {
+        var bk = e[m].join(',');
+        if (!seenBump[bk]) { seenBump[bk] = 1; bumps.push(e[m]); }
+      }
+      if (e.length >= 2) { r.selfBack = true; return true; }
+      return false;
+    };
+    if (settle(prog)) return r;
+
+    // 跳格：落点是自家颜色格才跳。路线（中间格，不含落点）有敌方迭子则失效
+    if (!(prog >= JUMP_PHASE && (prog - JUMP_PHASE) % 4 === 0)) return r;
+
+    var routeClear = function (from, to) {
+      for (var q = from + 1; q < to; q++) {
+        if (q < 1 || q > LAST_TRACK) continue;
+        if (enemyStackAt(g, p, abs(p, q))) return false;
+      }
+      return true;
     };
 
-    var jumped = false;
-    var flew = false;
-    if (start !== -1 && prog <= LAST_TRACK) {
-      landOn(prog);
-      // 外圈每 4 格一个跳格：落在跳格起飞 4 格，落在飞行格直接飞对岸。
-      // 跳格 = 自家颜色格（prog ≡ 2 mod 4）；prog 1 是出口格，颜色是上一家的，不跳。
-      if (prog >= JUMP_PHASE && (prog - JUMP_PHASE) % 4 === 0) {
-        if (prog === FLY_FROM) {
-          prog = FLY_TO;
-          flew = true;
-          steps.push(prog);
-          landOn(prog);
-        } else if (prog + JUMP <= LAST_TRACK) {
-          prog += JUMP;
-          jumped = true;
-          steps.push(prog);
-          landOn(prog);
-          if (prog === FLY_FROM) {
-            prog = FLY_TO;
-            flew = true;
-            steps.push(prog);
-            landOn(prog);
-          }
+    if (prog === FLY_FROM) {
+      // 捷径（18 → 30）：落点有敌方迭子就不能穿越，改走外圈
+      if (enemyStackAt(g, p, abs(p, FLY_TO))) {
+        r.flyBlocked = true;
+        if (prog + JUMP <= LAST_TRACK && routeClear(prog, prog + JUMP)) {
+          prog += JUMP; steps.push(prog); r.jumped = true;
+          settle(prog);
+        } else {
+          r.jumpBlocked = true;
         }
+      } else {
+        prog = FLY_TO; steps.push(prog); r.flew = true;
+        settle(prog);
+      }
+    } else if (prog + JUMP <= LAST_TRACK) {
+      if (routeClear(prog, prog + JUMP)) {
+        prog += JUMP; steps.push(prog); r.jumped = true;
+        if (!settle(prog) && prog === FLY_FROM) {
+          // 跳到捷径入口，照常穿虚线
+          if (enemyStackAt(g, p, abs(p, FLY_TO))) { r.flyBlocked = true; }
+          else { prog = FLY_TO; steps.push(prog); r.flew = true; settle(prog); }
+        }
+      } else {
+        r.jumpBlocked = true;
       }
     }
 
-    // 撞子去重
-    var uniq = [];
-    var seen = {};
-    for (var b = 0; b < bumps.length; b++) {
-      var key = bumps[b].join(',');
-      if (!seen[key]) { seen[key] = 1; uniq.push(bumps[b]); }
-    }
-
-    return { from: start, to: prog, steps: steps, bumps: uniq, jumped: jumped, flew: flew };
+    r.to = prog;
+    return r;
   }
 
   function apply(g, p, i, dice) {
     var r = plan(g, p, i, dice);
-    g.pieces[p][i] = r.to;
+    // 撞上敌方迭子 → 自己也回机场
+    g.pieces[p][i] = r.selfBack ? -1 : r.to;
     for (var b = 0; b < r.bumps.length; b++) {
       g.pieces[r.bumps[b][0]][r.bumps[b][1]] = -1;
     }
+
+    // 卡在敌方迭子上的标记：只有这一架，且本回合只清本家的
+    if (!g.stuck) {
+      g.stuck = [[false, false, false, false], [false, false, false, false],
+                 [false, false, false, false], [false, false, false, false]];
+    }
+    for (var q = 0; q < g.stuck[p].length; q++) g.stuck[p][q] = false;
+    if (r.stuck && g.pieces[p][i] >= 1 && g.pieces[p][i] <= LAST_TRACK) g.stuck[p][i] = true;
+
     var allHome = true;
     for (var k = 0; k < g.pieces[p].length; k++) {
       if (g.pieces[p][k] !== FINISH) { allHome = false; break; }
@@ -246,6 +359,14 @@
       var v = 0;
       if (r.to === FINISH) v += 1000;
       v += r.bumps.length * 600;
+      // 撞上敌方迭子是同归于尽：吃掉对面 2 架，自己这架也回机场
+      if (r.selfBack) v -= 900;
+      // 被迭子挡住要倒退，等于白走甚至倒退
+      if (r.blocked) v -= 180;
+      // 卡在迭子上：位置停住了，下回合还被拴着
+      if (r.stuck) v -= 140;
+      if (r.flyBlocked) v -= 70;
+      if (r.jumpBlocked) v -= 50;
       if (r.from === -1) v += 450;
       if (r.from === LAUNCH) v += 520;   // 待飞区里的飞机优先送出去，否则会一直堆着不走
       if (r.flew) v += 300; else if (r.jumped) v += 150;

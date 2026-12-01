@@ -471,7 +471,11 @@
           x = BOARD_X + pos[0] * U;
           y = BOARD_Y + pos[1] * U;
           if (!spots[key]) { spots[key] = []; order.push(key); }
-          spots[key].push({ p: p, i: i, x: x, y: y, rad: progRadius(prog) });
+          spots[key].push({
+            p: p, i: i, x: x, y: y, rad: progRadius(prog),
+            // 卡在敌方叠子上的飞机：加个虚线圈，说明下一回合必须先走它
+            stuck: !!(g.stuck && g.stuck[p] && g.stuck[p][i])
+          });
           if (state.pickable && state.pickable[p + ':' + i]) {
             spots[key][spots[key].length - 1].hot = true;
           }
@@ -504,13 +508,15 @@
         ey = Math.cos(ang);
       }
 
-      // 可点的那一架放到最上层，保证"看到的就是能点的"
+      // 可点的那一架放到最上层，保证"看到的就是能点的"；
+      // 卡在叠子上的那架也往上提一层，否则虚线圈会被队友盖住
       var seq = [];
       for (var n0 = 0; n0 < list.length; n0++) seq.push(n0);
-      if (isPad && list.length > 1) {
+      if (list.length > 1) {
         seq.sort(function (a, b) {
-          var ha = list[a].hot ? 1 : 0, hb = list[b].hot ? 1 : 0;
-          return ha !== hb ? ha - hb : a - b;
+          var wa = (list[a].hot ? 2 : 0) + (list[a].stuck ? 1 : 0);
+          var wb = (list[b].hot ? 2 : 0) + (list[b].stuck ? 1 : 0);
+          return wa !== wb ? wa - wb : a - b;
         });
       }
 
@@ -541,6 +547,17 @@
           ctx.beginPath();
           ctx.arc(sx, sy, r + 4 + pulse * 2, 0, Math.PI * 2);
           ctx.stroke();
+        }
+        if (s.stuck) {
+          // 卡在敌方叠子上：琥珀色虚线圈，下一回合必须先走这架
+          ctx.save();
+          ctx.setLineDash([3, 2.4]);
+          ctx.strokeStyle = 'rgba(255,209,102,0.92)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(sx, sy, r + 2.6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
         pieceDisc(ctx, sx, sy, r, s.p, {});
         if (shade > 0.005) {

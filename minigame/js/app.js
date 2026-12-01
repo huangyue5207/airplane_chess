@@ -352,6 +352,17 @@
 
     var opts = E.movable(g, p, value);
 
+    // 上一回合卡在敌方叠子上的飞机：本回合只能走它
+    var stuckAt = -1;
+    if (g.stuck) {
+      for (var si = 0; si < g.pieces[p].length; si++) {
+        if (g.stuck[p][si]) { stuckAt = si; break; }
+      }
+    }
+    if (stuckAt >= 0 && human && opts.length === 1 && opts[0] === stuckAt) {
+      showTip('卡在叠子上，本回合只能走这架', 1900);
+    }
+
     if (!opts.length) {
       showTip('掷出 ' + value + '，没有可走的飞机', 1400);
       await sleep(human ? 820 : rnd(700, 1100));
@@ -456,7 +467,41 @@
 
     E.apply(g, p, i, state.dice);
 
-    if (r.bumps.length) {
+    if (r.selfBack) {
+      // 撞上敌方迭子：叠子全部 + 自己 一起回机场
+      ring(landPos.x, landPos.y, '#fff', 52, 0.5);
+      burst(landPos.x, landPos.y, '#ffd166', 14, 190);
+      burst(landPos.x, landPos.y, R.COL[p], 10, 140);
+      state.shake = 12;
+      P.vibrate(false);
+      A.sfx('bump');
+
+      for (var bj0 = 0; bj0 < bumpInfo.length; bj0++) {
+        var home0 = posOf(bumpInfo[bj0].p, bumpInfo[bj0].i, -1);
+        state.flyers.push({
+          p: bumpInfo[bj0].p,
+          fromX: bumpInfo[bj0].from.x,
+          fromY: bumpInfo[bj0].from.y,
+          toX: home0.x,
+          toY: home0.y,
+          start: Date.now(),
+          dur: 620
+        });
+      }
+      // 自己也跟着飞回去
+      var selfHome = posOf(p, i, -1);
+      state.flyers.push({
+        p: p,
+        fromX: landPos.x,
+        fromY: landPos.y,
+        toX: selfHome.x,
+        toY: selfHome.y,
+        start: Date.now() + 90,
+        dur: 640
+      });
+
+      showBanner('撞上叠子！', isHuman(p) ? '双方全部回营' : pname(p) + ' 与叠子同归于尽', '#ffd166', 1650);
+    } else if (r.bumps.length) {
       // 击落：爆炸 + 震屏 + 敌机返航
       ring(landPos.x, landPos.y, '#fff', 52, 0.5);
       burst(landPos.x, landPos.y, '#ffd166', 14, 190);
@@ -482,6 +527,14 @@
       if (isHuman(bumpInfo[0].p)) subTxt = '你的飞机被送回机场';
       else subTxt = pname(bumpInfo[0].p) + ' 的飞机回营';
       showBanner('击落！', subTxt, '#ffd166', 1500);
+    } else if (r.stuck) {
+      // 掷 6 压在敌方迭子上：下回合必须先走这架
+      ring(landPos.x, landPos.y, '#ffd166', 42, 0.5);
+      showBanner('卡在叠子上', isHuman(p) ? '下一回合必须先走这架' : pname(p) + ' 卡住了', '#ffd166', 1500);
+    } else if (r.blocked) {
+      showBanner('被叠子挡住', isHuman(p) ? '剩余步数原路后退' : pname(p) + ' 被挡住', '#98a5b8', 1350);
+    } else if (r.flyBlocked) {
+      showBanner('捷径被堵住', isHuman(p) ? '敌方叠子占着落点，改走外圈' : pname(p) + ' 绕行', '#98a5b8', 1450);
     } else if (r.flew) {
       ring(landPos.x, landPos.y, R.COL[p], 44, 0.5);
       burst(landPos.x, landPos.y, R.COL[p], 8, 100);
@@ -489,6 +542,8 @@
     } else if (r.jumped) {
       ring(landPos.x, landPos.y, R.COL[p], 38, 0.4);
       showBanner('跳跃', '同色格前进 4 格', R.COL[p], 1050);
+    } else if (r.jumpBlocked) {
+      showBanner('跳跃失效', isHuman(p) ? '路线上有敌方叠子' : pname(p) + ' 的跳跃被挡', '#98a5b8', 1200);
     } else if (r.to === E.FINISH) {
       ring(landPos.x, landPos.y, '#ffe08a', 58, 0.7);
       burst(landPos.x, landPos.y, '#ffe08a', 18, 170);
