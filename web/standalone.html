@@ -1430,6 +1430,12 @@
   var BASE = [[0, 0], [9, 0], [9, 9], [0, 9]];
   var FIN = [[6.75, 7.5], [7.5, 6.75], [8.25, 7.5], [7.5, 8.25]];
 
+  // 机场在角落 6×6 区块里居中：四周各留 BASE_INSET，机场边长 2*BASE_HALF = 5.4。
+  // （曾经试过收小机场、靠外圈让出一格，视觉反而更松散，已改回 5.4 居中。）
+  var BASE_INSET = 0.3;
+  var BASE_HALF = (6 - 2 * BASE_INSET) / 2;          // 2.7
+  var BASE_ORIGIN = BASE_INSET + BASE_HALF;          // 3，机场中心在区块内的坐标
+
   var LAYOUT = {
     boardX: BOARD_X,
     boardY: BOARD_Y,
@@ -1483,17 +1489,18 @@
     [-1.15, -1.55], [1.15, -1.55],
     [-1.15, -0.20], [1.15, -0.20]
   ];
-  // 待飞区：一条竖着的小跑道，主体留在机场边框内（边界线 2.70）。
-  // 底边 2.70 与边框线中心齐平，跑道不透明，把框线在跑道宽度内整段盖掉，
+  // 待飞区：一条竖着的小跑道，主体留在机场边框内（边框是 BASE_HALF = 2.7）。
+  // 底边压在边框线中心上，跑道不透明，把框线在跑道宽度内整段盖掉，
   // 看上去是"机场边界与跑道交叉、但不穿过跑道"，机场外沿也不再凸出一块。
   // 局部坐标：原点=机场中心，+y 朝外；出口格恒在 (-1.5, 3.5)。
-  var PAD = { x: -1.45, y: 2.02, w: 0.96, h: 1.36 };
+  var PAD = { x: -1.45, y: 0, w: 0.96, h: 1.36 };
+  PAD.y = BASE_HALF - PAD.h / 2;          // 2.02 → 底边正好落在 2.70 的框线上
 
   function baseToWorld(p, lx, ly) {
     var b = BASE[p];
     var a = TAKE_ANGLE[p];
     var c = Math.cos(a), s = Math.sin(a);
-    return [b[0] + 3 + lx * c - ly * s, b[1] + 3 + lx * s + ly * c];
+    return [b[0] + BASE_ORIGIN + lx * c - ly * s, b[1] + BASE_ORIGIN + lx * s + ly * c];
   }
 
   function padCenter(p) {
@@ -1508,15 +1515,14 @@
     return [c[0] + 0.5, c[1] + 0.5];
   }
 
-  // 棋子半径：终点通道比外圈窄，进了通道把棋子也收小一圈，
-  // 否则棋子会盖住通道两侧的暗色间隔、又贴回外圈格子上。
+  // 棋子半径：停机坪、外圈、终点通道一律 0.42U —— 从外圈到回家一路不变小
+  // （通道格子只有 0.64 格宽，棋子会比它宽一点、探出两侧，这是用户要的效果：
+  //  宁可压住通道边，也不要进了通道就突然缩一圈）；
+  // 只有停在待飞跑道上时取 0.33U（跑道只有 0.96 格宽），
+  // 落在中心终点时取 0.36U（对齐那块 0.34U 的落机位白圈，四家各一架不会堆成一坨）。
   function progRadius(prog) {
-    // 待飞跑道 0.96 格宽，棋子取 0.33U：与停机位里的飞机剪影（0.34U）同大，
-    // 又能在 4 架叠放时不溢出跑道
     if (prog === E.LAUNCH) return 0.33 * U;
-    if (prog === -1) return 0.42 * U;
     if (prog === E.FINISH) return 0.36 * U;
-    if (prog > E.LAST_TRACK) return 0.30 * U;
     return 0.42 * U;
   }
 
@@ -1574,7 +1580,7 @@
   function drawLaunchPad(ctx, p, on) {
     var b = BASE[p];
     ctx.save();
-    ctx.translate(BOARD_X + (b[0] + 3) * U, BOARD_Y + (b[1] + 3) * U);
+    ctx.translate(BOARD_X + (b[0] + BASE_ORIGIN) * U, BOARD_Y + (b[1] + BASE_ORIGIN) * U);
     ctx.rotate(TAKE_ANGLE[p]);
 
     var x0 = PAD.x - PAD.w / 2;
@@ -1637,11 +1643,11 @@
       // 边框画完整一圈、不开洞：待飞区跑道是不透明的，画在它后面，
       // 自然把跑道宽度内的那段边框线盖断（交叉但不穿过）。
       ctx.save();
-      ctx.translate(BOARD_X + (bx + 3) * U, BOARD_Y + (by + 3) * U);
+      ctx.translate(BOARD_X + (bx + BASE_ORIGIN) * U, BOARD_Y + (by + BASE_ORIGIN) * U);
       ctx.rotate(TAKE_ANGLE[p]);
 
       ctx.fillStyle = alpha(COL[p], on ? 0.19 : 0.06);
-      rr(ctx, -2.7 * U, -2.7 * U, 5.4 * U, 5.4 * U, U * 0.55);
+      rr(ctx, -BASE_HALF * U, -BASE_HALF * U, 2 * BASE_HALF * U, 2 * BASE_HALF * U, U * 0.55);
       ctx.fill();
 
       ctx.strokeStyle = alpha(COL[p], on ? 0.75 : 0.18);
@@ -1717,8 +1723,10 @@
       plane(ctx, BOARD_X + (a[0] + 0.5) * U, BOARD_Y + (a[1] + 0.5) * U, U * 0.3, 'rgba(255,255,255,0.9)');
     }
 
-    // 终点通道：比外圈格子窄一圈，和外圈之间留出明显的暗色间隔，
+    // 终点通道：比外圈格子窄一圈（0.64 格），和外圈之间留出明显的暗色间隔，
     // 读起来是一条独立的回家跑道，而不是和外圈连成一片宽格子。
+    // 注意：通道变窄，但**棋子进通道不缩小**（见 progRadius），会略微探出通道两侧，
+    // 这是有意的——用户要求"棋子保持原大小"。
     var CH_W = 0.64;
     var CH_OFF = (1 - CH_W) / 2;
     for (var cp = 0; cp < 4; cp++) {
@@ -1785,8 +1793,10 @@
       var label = pl ? pl.name : (E.COLOR_NAMES[p] + '方');
       if (label.length > 4) label = label.slice(0, 4);
 
-      // 名字放在停机位与待飞区之间的空档里
-      var lp = baseToWorld(p, 0.38, 1.02);
+      // 名字放在停机位与跑道之间的那条横带里，水平居中。
+      // 不要放到跑道右侧的空档：机场是转 90° 复用的，那块空档在蓝/红两家会变成
+      // "竖着的一条"，4 个字的昵称横向必然顶出边框。
+      var lp = baseToWorld(p, 0, 0.86);
 
       ctx.fillStyle = alpha(COL[p], 0.9);
       ctx.font = '600 ' + (U * 0.48).toFixed(1) + 'px sans-serif';
