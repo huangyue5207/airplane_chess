@@ -1620,38 +1620,27 @@
       }
     }
 
-    // 中心：四支指向正中的箭头（照参考图的正中样式）。
-    // 每支箭头 = 通道最后一格的延长三角，箭底顶在通道口、箭尖汇于 (7.5, 7.5)，
-    // 四支叠在一起读成一个风车。箭身上放一个白圈，正好是到达终点的落机位。
-    var CX = BOARD_X + 7.5 * U, CY = BOARD_Y + 7.5 * U;
+    // 中心：四块三角拼成一个正方形（回到改版前的画法）。
+    // 每块三角的底边 = 中心 3×3 的一条边（格线 6→9），顶点汇于正中 (7.5, 7.5)，
+    // 四块严丝合缝，靠对角接缝自然分色：黄左 / 蓝上 / 绿右 / 红下。
+    // 每块三角上一个白圈，就是到达终点的落机位（FIN 坐标与它重合）。
+    var tri = [
+      [[6, 6], [6, 9]],
+      [[6, 6], [9, 6]],
+      [[9, 6], [9, 9]],
+      [[6, 9], [9, 9]]
+    ];
     for (var tp = 0; tp < 4; tp++) {
-      var last = E.cellOf(tp, E.FINISH - 1);
-      var ux = 7.5 - (last[0] + 0.5);
-      var uy = 7.5 - (last[1] + 0.5);
-      var len = Math.sqrt(ux * ux + uy * uy) || 1;
-      ux /= len; uy /= len;                     // 指向中心的单位向量
-      var px2 = -uy, py2 = ux;                  // 垂直方向
-
-      // s：距中心的距离（格）；v：垂直偏移（格）
-      var pt = function (s, v) {
-        return [CX + (-ux * s + px2 * v) * U, CY + (-uy * s + py2 * v) * U];
-      };
+      var seg = tri[tp];
       ctx.beginPath();
-      var p0 = pt(1.5, -0.92);
-      ctx.moveTo(p0[0], p0[1]);
-      var p1b = pt(0, 0);
-      ctx.lineTo(p1b[0], p1b[1]);
-      var p2b = pt(1.5, 0.92);
-      ctx.lineTo(p2b[0], p2b[1]);
+      ctx.moveTo(BOARD_X + seg[0][0] * U, BOARD_Y + seg[0][1] * U);
+      ctx.lineTo(BOARD_X + seg[1][0] * U, BOARD_Y + seg[1][1] * U);
+      ctx.lineTo(BOARD_X + 7.5 * U, BOARD_Y + 7.5 * U);
       ctx.closePath();
-      ctx.fillStyle = alpha(COL[tp], 0.95);
+      ctx.fillStyle = alpha(COL[tp], 0.92);
       ctx.fill();
-      // 暗色描边：四支箭头挨在一起时靠它分开，和外圈的暗色间隔同一套语言
-      ctx.strokeStyle = 'rgba(10,12,20,0.72)';
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
 
-      // 箭身上的白圈 = 终点落机位（FIN 坐标与它重合）
+      // 落机位白圈：和外圈、通道的白圈同一套语言
       var fp = FIN[tp];
       ctx.beginPath();
       ctx.arc(BOARD_X + fp[0] * U, BOARD_Y + fp[1] * U, U * 0.34, 0, Math.PI * 2);
